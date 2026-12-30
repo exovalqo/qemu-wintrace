@@ -9,6 +9,8 @@ PDB symbols.
 `qemu-wintrace` is a standalone project. It is unrelated to `vm-command-mcp`
 and is not a QEMU user-mode tool: it drives a real QEMU full-system VM.
 
+Project page: <https://exovalqo.github.io/qemu-wintrace/>
+
 > **Status: 0.1.0 (pre-alpha).** The host-side controller, CLI, parser,
 > symbolizer, PE helpers, guest module collector and test suite are complete
 > and run on this machine (178 tests, including end-to-end sessions against a

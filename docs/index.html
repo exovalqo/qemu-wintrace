@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>qemu-wintrace — execution tracing for full-system Windows guests</title>
+  <meta name="description" content="A QEMU TCG based execution tracer for full-system Windows guests: syscall/sysret boundaries, optional call/return tracing, and offline PE/PDB symbolization.">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true">▸</span>
+      qemu-wintrace
+    </a>
+    <nav>
+      <a href="#records">Records</a>
+      <a href="#how">How it works</a>
+      <a href="#quickstart">Quick start</a>
+      <a href="#status">Status</a>
+      <a class="nav-github" href="https://github.com/exovalqo/qemu-wintrace">GitHub ↗</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="dot"></span> pre-alpha &middot; GPL-2.0-or-later &middot; QEMU 9.x</p>
+        <h1>See what Windows binaries <span class="accent">actually do.</span></h1>
+        <p class="lead">
+          <strong>qemu-wintrace</strong> traces <code>syscall</code>/<code>sysret</code> boundaries and
+          optional near <code>call</code>/<code>ret</code> instructions from a full-system Windows guest.
+          A QEMU TCG plugin observes the guest CPU directly; tracing happens outside the guest, so
+          user-mode hooks cannot get in the way.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/exovalqo/qemu-wintrace">View on GitHub</a>
+          <a class="btn" href="https://github.com/exovalqo/qemu-wintrace/blob/main/README.md">Read the docs</a>
+        </div>
+      </div>
+
+      <div class="hero-terminal" aria-label="Example trace output">
+        <div class="terminal-bar">
+          <span></span><span></span><span></span>
+          <em>trace.jsonl</em>
+        </div>
+<pre><code>$ qemu-wintrace run --config config.json --seconds 30
+
+<span class="c-dim">{</span><span class="c-key">"v"</span>:<span class="c-num">1</span>,<span class="c-key">"ev"</span>:<span class="c-str">"hello"</span>,<span class="c-key">"plugin"</span>:<span class="c-str">"qemu-wintrace"</span>,<span class="c-key">"api"</span>:<span class="c-num">4</span>,<span class="c-key">"target"</span>:<span class="c-str">"x86_64"</span><span class="c-dim">}</span>
+<span class="c-dim">{</span><span class="c-key">"v"</span>:<span class="c-num">1</span>,<span class="c-key">"ev"</span>:<span class="c-str">"syscall"</span>,<span class="c-key">"vcpu"</span>:<span class="c-num">0</span>,<span class="c-key">"pc"</span>:<span class="c-str">"0x7ffb80101234"</span>,<span class="c-key">"num"</span>:<span class="c-num">85</span>,<span class="c-key">"args"</span>:[<span class="c-str">"0x0"</span>,<span class="c-str">"0x1"</span>,<span class="c-str">"0x2"</span>,<span class="c-str">"0x3"</span>],<span class="c-key">"seq"</span>:<span class="c-num">2</span><span class="c-dim">}</span>
+<span class="c-dim">{</span><span class="c-key">"v"</span>:<span class="c-num">1</span>,<span class="c-key">"ev"</span>:<span class="c-str">"sysret"</span>,<span class="c-key">"vcpu"</span>:<span class="c-num">0</span>,<span class="c-key">"pc"</span>:<span class="c-str">"0x7ffb80101236"</span>,<span class="c-key">"num"</span>:<span class="c-num">85</span>,<span class="c-key">"ret"</span>:<span class="c-num">0</span>,<span class="c-key">"seq"</span>:<span class="c-num">3</span><span class="c-dim">}</span>
+
+$ qemu-wintrace symbolize trace.jsonl \
+    --modules modules.jsonl \
+    --syscall-dll ntdll.dll \
+    --syscall-dll win32u.dll -o annotated.jsonl</code></pre>
+      </div>
+    </section>
+
+    <section id="records" class="section">
+      <p class="kicker">What it records</p>
+      <h2>Three views of the same run</h2>
+      <div class="grid">
+        <article class="card">
+          <div class="card-icon" aria-hidden="true">⇄</div>
+          <h3>Syscall boundaries</h3>
+          <p>
+            Every <code>syscall</code> from ring 3 is logged with the stub address, the raw
+            <code>rax</code> service number, and arguments: four from registers plus up to four from
+            the stack. The matching <code>sysret</code> carries the service number and return value.
+          </p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true">↳</div>
+          <h3>Call / return flow</h3>
+          <p>
+            With <code>calls=on</code>, near direct and indirect calls and returns are recorded in
+            both user and kernel mode, with <code>pc</code> and resolved target address. This is
+            high-overhead mode; short runs are recommended.
+          </p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true">⌕</div>
+          <h3>Offline symbolization</h3>
+          <p>
+            Traces are JSON Lines. <code>inspect</code> validates and summarizes them, and
+            <code>symbolize</code> resolves addresses to modules, PE exports, syscall names, and
+            optionally PDB symbols through DbgHelp. <code>syscalls</code> extracts service tables
+            from DLLs.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section id="how" class="section">
+      <p class="kicker">How it works</p>
+      <h2>Outside the guest, inside the emulator</h2>
+      <div class="pipeline" aria-label="Architecture overview">
+        <div class="pipe-node">
+          <span class="pipe-tag">01</span>
+          <h3>TCG plugin</h3>
+          <p><code>qemu_wintrace.c</code> hooks TB translation, decodes a small slice of x86-64 and
+          emits JSONL through <code>qemu_plugin_outs()</code>.</p>
+        </div>
+        <div class="pipe-arrow" aria-hidden="true">→</div>
+        <div class="pipe-node">
+          <span class="pipe-tag">02</span>
+          <h3>Host controller</h3>
+          <p>Python launches QEMU paused, drives it over a loopback QMP socket, restores a snapshot
+          if asked, runs, and shuts down cleanly.</p>
+        </div>
+        <div class="pipe-arrow" aria-hidden="true">→</div>
+        <div class="pipe-node">
+          <span class="pipe-tag">03</span>
+          <h3>Offline tools</h3>
+          <p>Pure-Python trace validation, module table, PE export and syscall-stub parsers, and
+          optional DbgHelp resolution.</p>
+        </div>
+      </div>
+      <p class="note">
+        <strong>One QEMU quirk:</strong> the documented <code>qemu_plugin_register_vcpu_syscall_cb</code>
+        hook is never called in QEMU 9.2&rsquo;s x86 system emulation, so the plugin decodes the
+        <code>syscall</code> (<code>0F 05</code>) and <code>sysret</code> (<code>0F 07</code>) opcodes itself.
+      </p>
+    </section>
+
+    <section id="quickstart" class="section">
+      <p class="kicker">Quick start</p>
+      <h2>From zero to a trace</h2>
+      <div class="grid grid-2">
+        <div class="card code-card">
+          <h3>1. Host side</h3>
+<pre><code>git clone https://github.com/exovalqo/qemu-wintrace.git
+cd qemu-wintrace
+python -m pip install -e .
+qemu-wintrace init
+qemu-wintrace doctor --config config.json</code></pre>
+        </div>
+        <div class="card code-card">
+          <h3>2. Build the plugin (MSYS2 MinGW-w64)</h3>
+<pre><code>powershell -File plugin\build_plugin.ps1
+# produces plugin\qemu_wintrace.dll</code></pre>
+        </div>
+        <div class="card code-card">
+          <h3>3. Collect guest modules</h3>
+<pre><code># inside the guest (64-bit PowerShell)
+powershell -File .\collect-modules.ps1 -OutputDir C:\trace-out</code></pre>
+        </div>
+        <div class="card code-card">
+          <h3>4. Run and inspect</h3>
+<pre><code>qemu-wintrace run --config config.json --seconds 30
+qemu-wintrace inspect traces\win-trace-*\trace.jsonl
+qemu-wintrace symbolize traces\win-trace-*\trace.jsonl `
+    --modules modules.jsonl --syscall-dll ntdll.dll</code></pre>
+        </div>
+      </div>
+      <p class="note">
+        Requirements: Windows 10/11 x64 host, Python 3.9+, QEMU 9.x full-system build with TCG plugin
+        support, MinGW-w64 + GLib 2.0 to build the DLL, and a licensed Windows disk image you provide.
+        For <code>.sys</code> driver work, use a disposable VM with test signing enabled.
+      </p>
+    </section>
+
+    <section id="status" class="section">
+      <p class="kicker">Status</p>
+      <h2>Pre-alpha, and honest about it</h2>
+      <div class="status-grid">
+        <div class="status-ok">
+          <h3>Working &amp; tested</h3>
+          <ul>
+            <li>Host CLI, config, QEMU argv builder and QMP client</li>
+            <li>Session orchestration with snapshot restore and fallback shutdown</li>
+            <li>Trace schema validation and inspection</li>
+            <li>PE export parser, syscall-stub scanner and module table</li>
+            <li>Symbolizer with PE exports and opt-in DbgHelp</li>
+            <li>178-test suite, including end-to-end fake-QEMU runs</li>
+          </ul>
+        </div>
+        <div class="status-todo">
+          <h3>Not yet validated</h3>
+          <ul>
+            <li>The C plugin has not been compiled or run against a live QEMU/Windows guest</li>
+            <li>No 32-bit / WoW64 syscall paths</li>
+            <li>No live PID/TID attribution yet</li>
+            <li>Syscall/sysret pairing is heuristic</li>
+            <li>Call tracing is noisy and heavy</li>
+            <li>Arguments are raw values, not decoded structures</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      <strong>qemu-wintrace</strong> &middot; GPL-2.0-or-later &middot;
+      <a href="https://github.com/exovalqo/qemu-wintrace">github.com/exovalqo/qemu-wintrace</a>
+    </p>
+    <p class="fine">
+      Standalone project. Bundles QEMU&rsquo;s <code>qemu-plugin.h</code> (GPL-2.0) and
+      <code>win32_linker.c</code> (LGPL-2.1-or-later). You are responsible for complying with
+      Microsoft&rsquo;s licensing terms for any Windows media or images you use.
+    </p>
+  </footer>
+</body>
+</html>
