@@ -1,0 +1,31 @@
+{
+  "qemu": {
+    "binary": "qemu-system-x86_64.exe",
+    "plugin": "plugin/qemu_wintrace.dll",
+    "extra_args": []
+  },
+  "vm": {
+    "name": "win-trace",
+    "disk": "images/windows.qcow2",
+    "disk_format": "qcow2",
+    "disk_interface": "ide",
+    "memory_mb": 4096,
+    "cpus": 1,
+    "machine": "q35",
+    "cpu": "max",
+    "display": "none",
+    "vga": "std",
+    "network": true,
+    "hostfwd": [],
+    "snapshot": true,
+    "extra_args": []
+  },
+  "trace": {
+    "output_dir": "traces",
+    "syscalls": true,
+    "calls": false,
+    "stack_args": true,
+    "wait_timeout_s": 15.0,
+    "run_seconds": 0.0
+  }
+}

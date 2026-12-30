@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local configuration and runtime data
+config.json
+.env
+traces/
+images/
+*.qcow2
+*.qcow
+*.raw
+*.vhd
+*.vhdx
+*.vdi
+*.vmdk
+*.jsonl
+*.log
+*.pdb
+*.etl
+
+# Native build output
+plugin/*.o
+plugin/*.obj
+plugin/*.dll
+plugin/*.dll.a
+plugin/*.lib
+plugin/*.exp
+plugin/*.pdb
+plugin/*.ilk
+
+# Editors and OS files
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
